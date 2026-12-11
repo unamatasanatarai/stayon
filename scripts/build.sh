@@ -40,14 +40,8 @@ resources_dir="${contents_dir}/Resources"
 rm -rf "$app_dir"
 mkdir -p "$macos_dir" "$resources_dir"
 
-if [[ -d "Resources" ]]; then
-    cp -R Resources/. "${resources_dir}/"
-fi
-
-if [[ -f "VERSION" ]]; then
-    cp "VERSION" "${resources_dir}/VERSION"
-fi
-printf '%s\n' "$build_number" >"${resources_dir}/BUILD_NUMBER"
+# Only the app icon ships in the bundle; the rest of Resources/ are build-time inputs.
+cp Resources/AppIcon.icns "${resources_dir}/"
 
 sources=()
 while IFS= read -r file; do

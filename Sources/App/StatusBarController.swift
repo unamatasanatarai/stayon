@@ -16,9 +16,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     public private(set) var quitMenuItem: NSMenuItem!
 
     private var appearanceObservation: NSKeyValueObservation?
-    private var themeObserverToken: NSObjectProtocol?
-    private var wakeObserverToken: NSObjectProtocol?
-    private var clockObserverToken: NSObjectProtocol?
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     public init(model: StayOnModel = StayOnModel()) {
         self.model = model
@@ -43,46 +41,21 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         updateIcon()
     }
 
+    // The status item leaves the menu bar when it is released; the KVO observation
+    // invalidates itself when released.
     deinit {
         menuUpdateTimer?.invalidate()
-        appearanceObservation?.invalidate()
-        if let token = themeObserverToken {
-            DistributedNotificationCenter.default().removeObserver(token)
-        }
-        if let token = wakeObserverToken {
-            NSWorkspace.shared.notificationCenter.removeObserver(token)
-        }
-        if let token = clockObserverToken {
-            NotificationCenter.default.removeObserver(token)
-        }
-        if let item = statusItem {
-            if Thread.isMainThread {
-                NSStatusBar.system.removeStatusItem(item)
-            }
-        }
+        observers.forEach { $0.center.removeObserver($0.token) }
     }
 
     public func teardown() {
         stopMenuTimer()
         appearanceObservation?.invalidate()
         appearanceObservation = nil
-
-        if let token = themeObserverToken {
-            DistributedNotificationCenter.default().removeObserver(token)
-            themeObserverToken = nil
-        }
-        if let token = wakeObserverToken {
-            NSWorkspace.shared.notificationCenter.removeObserver(token)
-            wakeObserverToken = nil
-        }
-        if let token = clockObserverToken {
-            NotificationCenter.default.removeObserver(token)
-            clockObserverToken = nil
-        }
-        if let item = statusItem {
-            NSStatusBar.system.removeStatusItem(item)
-            statusItem = nil
-        }
+        observers.forEach { $0.center.removeObserver($0.token) }
+        observers.removeAll()
+        statusItem.map(NSStatusBar.system.removeStatusItem)
+        statusItem = nil
     }
 
     public var currentMenu: NSMenu {
@@ -195,47 +168,46 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
                 self?.updateIcon()
             }
         }
+        observe(DistributedNotificationCenter.default(), NSNotification.Name("AppleInterfaceThemeChangedNotification")) {
+            $0.updateIcon()
+        }
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) {
+            $0.handleSystemTimeChange()
+        }
+        observe(NotificationCenter.default, NSNotification.Name.NSSystemClockDidChange) {
+            $0.handleSystemTimeChange()
+        }
+    }
 
-        themeObserverToken = DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+    private func observe(
+        _ center: NotificationCenter,
+        _ name: NSNotification.Name,
+        handler: @escaping @MainActor (StatusBarController) -> Void
+    ) {
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
-                self?.updateIcon()
+                guard let self = self else { return }
+                handler(self)
             }
         }
+        observers.append((center, token))
+    }
 
-        wakeObserverToken = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                self?.model.handleSystemTimeChange()
-                self?.updateIcon()
-                self?.updateMenuContent()
-            }
-        }
-
-        clockObserverToken = NotificationCenter.default.addObserver(
-            forName: NSNotification.Name.NSSystemClockDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                self?.model.handleSystemTimeChange()
-                self?.updateIcon()
-                self?.updateMenuContent()
-            }
-        }
+    public func handleSystemTimeChange() {
+        model.handleSystemTimeChange()
+        updateIcon()
+        updateMenuContent()
     }
 
     public func updateIcon() {
         guard let button = statusItem?.button else { return }
         let appearance = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) ?? NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
         let isDark = (appearance == .darkAqua)
-        button.image = StatusBarIcon.image(isActive: model.state.isActive, isDark: isDark)
+        button.image = StatusBarIcon.image(
+            isActive: model.state.isActive,
+            allowsLogout: !model.isPreventLogoutEnabled,
+            isDark: isDark
+        )
         button.toolTip = "\(AppConfig.appName): \(model.statusText())"
         button.setAccessibilityValue(model.statusText())
     }
@@ -256,16 +228,17 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     @objc public func statusBarButtonClicked(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        let isRightClick = event?.type == .rightMouseUp ||
-                           event?.type == .rightMouseDown ||
-                           (event?.modifierFlags.contains(.control) == true)
-
-        if isRightClick {
+        if Self.opensContextMenu(NSApp.currentEvent) {
             openContextMenu()
         } else {
             model.toggleLeftClick()
         }
+    }
+
+    /// Right-click or control-click opens the menu; a plain left click rotates the state.
+    public static func opensContextMenu(_ event: NSEvent?) -> Bool {
+        guard let event = event else { return false }
+        return event.type == .rightMouseUp || event.modifierFlags.contains(.control)
     }
 
     public func openContextMenu() {
@@ -327,6 +300,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         let willEnable = (sender.state != .on)
         model.setPreventLogout(willEnable)
         updateMenuContent()
+        updateIcon()
     }
 
     @objc private func quitAction(_ sender: NSMenuItem) {

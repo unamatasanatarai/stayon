@@ -62,11 +62,16 @@ public final class StayOnModel {
         }
     }
 
+    /// Left-click rotation: Off -> On (logout allowed) -> On (logout prevented) -> Off.
     public func toggleLeftClick() {
-        if state.isActive {
-            deactivate()
-        } else {
+        if !state.isActive {
+            preferences.preventLogout = false
             activateIndefinitely()
+        } else if !preferences.preventLogout {
+            preferences.preventLogout = true
+            activateIndefinitely()
+        } else {
+            deactivate()
         }
     }
 

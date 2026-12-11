@@ -15,45 +15,48 @@ public extension LoginItemManaging {
 
 public final class SMAppServiceLoginItemManager: LoginItemManaging {
     private let fileManager: FileManager
+    private let launchAgentURL: URL
+    private let usesAppService: Bool
 
-    public init(fileManager: FileManager = .default) {
+    /// - Parameters:
+    ///   - launchAgentsDirectory: where the macOS 12 LaunchAgent lives (tests pass a temporary folder).
+    ///   - usesAppService: register through SMAppService (macOS 13+) instead of a LaunchAgent.
+    public init(
+        fileManager: FileManager = .default,
+        launchAgentsDirectory: URL? = nil,
+        usesAppService: Bool = SMAppServiceLoginItemManager.isAppServiceAvailable
+    ) {
         self.fileManager = fileManager
+        let directory = launchAgentsDirectory
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        self.launchAgentURL = directory.appendingPathComponent("\(AppConfig.bundleIdentifier).plist")
+        self.usesAppService = usesAppService
+    }
+
+    public static var isAppServiceAvailable: Bool {
+        if #available(macOS 13.0, *) { return true }
+        return false
     }
 
     public var isRegisteredAtLogin: Bool {
-        if #available(macOS 13.0, *) {
-            // A LaunchAgent left over from running on macOS 12 still launches the app.
-            return SMAppService.mainApp.status == .enabled || hasLaunchAgent
-        }
-        return hasLaunchAgent
+        // A LaunchAgent left over from running on macOS 12 still launches the app.
+        return hasLaunchAgent || isAppServiceEnabled
     }
 
     public func register() throws {
-        if #available(macOS 13.0, *) {
-            try SMAppService.mainApp.register()
-            try removeLaunchAgent()
-            if SMAppService.mainApp.status == .requiresApproval {
-                // Registration is pending until the user allows it; send them there
-                // rather than leaving the toggle silently unchecked.
-                SMAppService.openSystemSettingsLoginItems()
-            }
-        } else {
-            try writeLaunchAgent()
-        }
+        guard usesAppService, #available(macOS 13.0, *) else { return try writeLaunchAgent() }
+        try registerAppService()
     }
 
     public func unregister() throws {
-        if #available(macOS 13.0, *) {
-            if SMAppService.mainApp.status != .notRegistered {
-                try SMAppService.mainApp.unregister()
-            }
+        if usesAppService, #available(macOS 13.0, *) {
+            try unregisterAppService()
         }
         try removeLaunchAgent()
     }
 
     public func refreshRegistration() {
-        if #available(macOS 13.0, *) { return }
-        guard hasLaunchAgent else { return }
+        guard !usesAppService, hasLaunchAgent else { return }
         do {
             try writeLaunchAgent()
         } catch {
@@ -61,16 +64,33 @@ public final class SMAppServiceLoginItemManager: LoginItemManaging {
         }
     }
 
+    // MARK: - macOS 13+
+
+    private var isAppServiceEnabled: Bool {
+        guard usesAppService, #available(macOS 13.0, *) else { return false }
+        return SMAppService.mainApp.status == .enabled
+    }
+
+    @available(macOS 13.0, *)
+    private func registerAppService() throws {
+        try SMAppService.mainApp.register()
+        try removeLaunchAgent()
+        // Registration is pending until the user allows it; send them there
+        // rather than leaving the toggle silently unchecked.
+        guard SMAppService.mainApp.status == .requiresApproval else { return }
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
+    @available(macOS 13.0, *)
+    private func unregisterAppService() throws {
+        guard SMAppService.mainApp.status != .notRegistered else { return }
+        try SMAppService.mainApp.unregister()
+    }
+
     // MARK: - macOS 12 fallback
 
     // SMLoginItemSetEnabled only works with an embedded helper bundle, so on
     // macOS 12 we install a per-user LaunchAgent that opens the app at login.
-    private var launchAgentURL: URL {
-        fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
-            .appendingPathComponent("\(AppConfig.bundleIdentifier).plist")
-    }
-
     private var hasLaunchAgent: Bool {
         fileManager.fileExists(atPath: launchAgentURL.path)
     }
@@ -83,7 +103,7 @@ public final class SMAppServiceLoginItemManager: LoginItemManaging {
             "ProcessType": "Interactive"
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        if let existing = try? Data(contentsOf: launchAgentURL), existing == data { return }
+        guard (try? Data(contentsOf: launchAgentURL)) != data else { return }
         try fileManager.createDirectory(
             at: launchAgentURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -92,8 +112,7 @@ public final class SMAppServiceLoginItemManager: LoginItemManaging {
     }
 
     private func removeLaunchAgent() throws {
-        if hasLaunchAgent {
-            try fileManager.removeItem(at: launchAgentURL)
-        }
+        guard hasLaunchAgent else { return }
+        try fileManager.removeItem(at: launchAgentURL)
     }
 }

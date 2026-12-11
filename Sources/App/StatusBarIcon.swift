@@ -42,13 +42,13 @@ public enum StatusBarIcon {
     }
 
     @MainActor
-    public static func image(isActive: Bool, isDark: Bool? = nil) -> NSImage {
+    public static func image(isActive: Bool, allowsLogout: Bool = false, isDark: Bool? = nil) -> NSImage {
         // Resolve the appearance here on the main actor; the drawing handler is
         // not actor-isolated and must not touch NSApp.
         let dark = isDark ?? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
         let image = NSImage(size: iconSize, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            drawIcon(in: rect, ctx: ctx, isActive: isActive, isDark: dark)
+            drawIcon(in: rect, ctx: ctx, isActive: isActive, allowsLogout: allowsLogout, isDark: dark)
             return true
         }
         // Template image enables native macOS appearance tinting, selection highlighting,
@@ -60,60 +60,42 @@ public enum StatusBarIcon {
     public static let iconWhiteColor = NSColor(srgbRed: 0xe9 / 255.0, green: 0xe9 / 255.0, blue: 0xe9 / 255.0, alpha: 1.0)
     public static let iconBlackColor = NSColor(srgbRed: 0x20 / 255.0, green: 0x20 / 255.0, blue: 0x20 / 255.0, alpha: 1.0)
 
-    private static func drawIcon(in rect: NSRect, ctx: CGContext, isActive: Bool, isDark: Bool) {
-        // User specification:
-        // Light mode: dark (#202020) background with white (#e9e9e9) line
-        // Dark mode: light (#e9e9e9) background with dark (#202020) line
-        let bgColor = isDark ? iconWhiteColor : iconBlackColor
-        let lineColor = isDark ? iconBlackColor : iconWhiteColor
+    // Light mode: dark (#202020) badge with a white (#e9e9e9) line.
+    // Dark mode: light (#e9e9e9) badge with a dark (#202020) line.
+    private static func drawIcon(in rect: NSRect, ctx: CGContext, isActive: Bool, allowsLogout: Bool, isDark: Bool) {
+        let badgeRect = rect.insetBy(dx: 1.0, dy: 1.0)
+        drawBadge(in: badgeRect, ctx: ctx, isDark: isDark)
 
-        let badgeMargin: CGFloat = 1.0
-        let badgeRect = CGRect(
-            x: badgeMargin,
-            y: badgeMargin,
-            width: rect.width - 2 * badgeMargin,
-            height: rect.height - 2 * badgeMargin
-        )
-        let cornerRadius: CGFloat = 3.5
-
-        let badgePath = CGPath(
-            roundedRect: badgeRect,
-            cornerWidth: cornerRadius,
-            cornerHeight: cornerRadius,
-            transform: nil
-        )
-
-        ctx.addPath(badgePath)
-        ctx.setFillColor(bgColor.cgColor)
-        ctx.fillPath()
-
-        if isDark {
-            ctx.addPath(badgePath)
-            ctx.setStrokeColor(NSColor(calibratedWhite: 0.0, alpha: 0.22).cgColor)
-            ctx.setLineWidth(0.6)
-            ctx.strokePath()
-        }
-
-        let graphicWidth = badgeRect.width - 2.5
-        let graphicHeight: CGFloat = 8.5
-        let gx = badgeRect.midX - graphicWidth / 2.0
-        let gy = badgeRect.midY - graphicHeight / 2.0
-        let graphicRect = CGRect(x: gx, y: gy, width: graphicWidth, height: graphicHeight)
-
-        let graphicPath: CGPath
-        if isActive {
-            graphicPath = makePulseOnPath(targetRect: graphicRect)
-        } else {
-            let offRect = CGRect(x: gx, y: badgeRect.midY - 0.5, width: graphicWidth, height: 1.0)
-            graphicPath = makePulseOffPath(targetRect: offRect)
-        }
-
-        ctx.addPath(graphicPath)
-        ctx.setStrokeColor(lineColor.cgColor)
+        ctx.addPath(graphicPath(in: badgeRect, isActive: isActive, allowsLogout: allowsLogout))
+        ctx.setStrokeColor((isDark ? iconBlackColor : iconWhiteColor).cgColor)
         ctx.setLineWidth(1.3)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         ctx.strokePath()
+    }
+
+    private static func drawBadge(in badgeRect: CGRect, ctx: CGContext, isDark: Bool) {
+        let badgePath = CGPath(roundedRect: badgeRect, cornerWidth: 3.5, cornerHeight: 3.5, transform: nil)
+        ctx.addPath(badgePath)
+        ctx.setFillColor((isDark ? iconWhiteColor : iconBlackColor).cgColor)
+        ctx.fillPath()
+
+        guard isDark else { return }
+        ctx.addPath(badgePath)
+        ctx.setStrokeColor(NSColor(calibratedWhite: 0.0, alpha: 0.22).cgColor)
+        ctx.setLineWidth(0.6)
+        ctx.strokePath()
+    }
+
+    private static func graphicPath(in badgeRect: CGRect, isActive: Bool, allowsLogout: Bool) -> CGPath {
+        let width = badgeRect.width - 2.5
+        let x = badgeRect.midX - width / 2.0
+        guard isActive else {
+            return makePulseOffPath(targetRect: CGRect(x: x, y: badgeRect.midY - 0.5, width: width, height: 1.0))
+        }
+        // Logout allowed: a flatter, less wavy pulse.
+        let height: CGFloat = allowsLogout ? 4.0 : 8.5
+        return makePulseOnPath(targetRect: CGRect(x: x, y: badgeRect.midY - height / 2.0, width: width, height: height))
     }
 
     private static func makePulseOnPath(targetRect: CGRect) -> CGPath {

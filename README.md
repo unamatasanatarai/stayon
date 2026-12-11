@@ -39,8 +39,11 @@ StayOn solves this with a lightweight, temporary override right in your menu bar
 
 ## Key Capabilities
 
-### Instant One-Click Toggle
-Left-click the status bar icon to toggle indefinite sleep prevention immediately. The icon instantly transitions between an active heartbeat pulse and an inactive flatline.
+### One-Click Mode Rotation
+Each left-click on the status bar icon moves to the next mode, in a loop:
+1. **Off**: the Mac sleeps and logs out normally (flatline).
+2. **On, logout allowed**: the Mac stays awake, but inactivity logout and lock still happen (low pulse).
+3. **On, logout prevented**: the Mac stays awake and inactivity logout and lock are suppressed (full pulse).
 
 ### Eight Predefined Timers
 Choose from standard durations tailored to real workflows:
@@ -55,8 +58,9 @@ The top menu item calculates remaining time directly against an absolute deadlin
 
 ### Adaptive Menu Bar States
 Custom vector-rendered status bar icons seamlessly adapt to both Light Mode and Dark Mode:
-* **Active**: Rounded rectangle with an energized pulse waveform (`pulse-on`).
-* **Inactive**: Rounded rectangle with a calm flatline (`pulse-off`).
+* **Active, logout prevented**: Rounded rectangle with a full pulse waveform.
+* **Active, logout allowed**: Rounded rectangle with a low, gentle pulse.
+* **Inactive**: Rounded rectangle with a calm flatline.
 * **Theme-Aware**: Renders a high-contrast dark badge with white line in Light Mode, and a crisp light badge with dark line in Dark Mode.
 
 ### Persistent Controls & Options
@@ -128,6 +132,9 @@ StayOn includes a zero-dependency build system using standard macOS developer to
 | `make build` | Compile the `.app` bundle into `build/StayOn.app` with ad-hoc code signing |
 | `make run` | Terminate running instances, rebuild bundle, and launch `StayOn.app` |
 | `make test` | Compile and execute the native Swift unit test suite |
+| `make coverage` | Run the tests with code coverage (report in `build/coverage/`) |
+| `make crap` | CRAP risk scores; fails on functions over the threshold that are new or worse than the baseline |
+| `make crap-baseline` | Accept the current CRAP scores as the new baseline (`tools/crap/baseline.*`) |
 | `make dmg` | Create styled, distribution-ready disk image (`build/StayOn-<version>.dmg`) |
 | `make kill` | Terminate all running `StayOn` processes cleanly |
 | `make revoke` | Reset permissions and flush macOS LaunchServices and QuickLook caches |
@@ -149,6 +156,10 @@ The suite covers:
 * **Assertion Management**: Confirms single-assertion guarantees, reuse across duration switches, and complete release on timer expiration or quit.
 * **Preferences & Persistence**: Verifies `UserDefaults` persistence, login item registration workflows, and launch state synchronization.
 * **Menu Structure**: Validates exact menu item hierarchy, tags, separators, keyboard shortcuts, and visible checkbox states.
+
+### CRAP score
+
+`make crap` scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`, with coverage from `llvm-cov` and complexity counted from the Swift source. A function passes at a score of 6 or less. The run fails when a function over the threshold is new or scores worse than in `tools/crap/baseline.json`; `build/crap/report.html` shows the full report. Every function currently passes.
 
 ---
 

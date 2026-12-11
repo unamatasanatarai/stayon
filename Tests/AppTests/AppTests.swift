@@ -12,14 +12,6 @@ public enum AppTests {
             try expect(AppConfig.bundleIdentifier.contains("."), "Bundle identifier should be reverse-DNS style")
         }
 
-        testRunner("AppConfig provides version string") {
-            try expect(!AppConfig.version.isEmpty, "Version should not be empty")
-        }
-
-        testRunner("AppConfig provides build number") {
-            try expect(!AppConfig.buildNumber.isEmpty, "Build number should not be empty")
-        }
-
         testRunner("StatusBarController initializes menu correctly") {
             let controller = StatusBarController()
             try expect(controller.currentMenu.items.count >= 2, "Menu should have items")

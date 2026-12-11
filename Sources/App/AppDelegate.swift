@@ -9,17 +9,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         statusBarController = StatusBarController(model: model)
         model.handleLaunch()
-        statusBarController?.updateIcon()
-        statusBarController?.updateMenuContent()
         NSLog("%@ started successfully.", AppConfig.appName)
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
         model.handleQuit()
         statusBarController?.teardown()
-    }
-
-    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return false
     }
 }

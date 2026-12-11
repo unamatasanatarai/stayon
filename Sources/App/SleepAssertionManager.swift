@@ -7,13 +7,6 @@ public protocol SleepAssertionManaging: AnyObject {
     func releaseAssertion()
 }
 
-public extension SleepAssertionManaging {
-    func acquireAssertion() {
-        acquireAssertion(preventLogout: true)
-    }
-}
-
-
 public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
     private var activityToken: NSObjectProtocol?
     private var userActivityAssertionID: IOPMAssertionID = 0
@@ -93,8 +86,8 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
 
         let timer = DispatchSource.makeTimerSource(queue: heartbeatQueue)
         timer.schedule(deadline: .now() + 30.0, repeating: 30.0)
-        timer.setEventHandler { [weak self] in
-            self?.performHeartbeat()
+        timer.setEventHandler { [weak self, weak timer] in
+            self?.performHeartbeat(from: timer)
         }
         timer.resume()
         heartbeatTimer = timer
@@ -106,10 +99,11 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
         heartbeatTimer = nil
     }
 
-    private func performHeartbeat() {
+    /// A tick from a timer that has since been stopped or replaced is ignored.
+    private func performHeartbeat(from timer: DispatchSourceTimer?) {
         lock.lock()
         defer { lock.unlock() }
-        guard activityToken != nil, currentPreventLogout else { return }
+        guard heartbeatTimer === timer else { return }
         internalDeclareUserActivity()
     }
 

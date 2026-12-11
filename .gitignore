@@ -25,6 +25,7 @@ xcuserdata/
 # Build artifacts
 /build/
 /dist/
+*.dmg
 *.app/
 *.framework/
 *.dylib
@@ -38,10 +39,15 @@ xcuserdata/
 # Uncomment if Package.resolved is intentionally local-only
 # Package.resolved
 
-# Local IDE settings
+# Python bytecode and caches (tools/)
+__pycache__/
+*.py[cod]
+
+# Local IDE and agent settings
 .vscode/
 .idea/
 *.code-workspace
+.claude/settings.local.json
 
 # Environment variables and secrets
 .env
@@ -69,9 +75,10 @@ credentials/
 *~
 *.bak
 
-# Test results and coverage
+# Test results and coverage (make coverage / make crap write to build/)
 coverage/
 *.profdata
+*.profraw
 *.gcda
 *.gcno
 

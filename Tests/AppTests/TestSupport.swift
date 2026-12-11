@@ -29,3 +29,8 @@ public func expect(
         throw TestFailure(message(), file: file, line: line)
     }
 }
+
+func isTimed(_ state: SleepState) -> Bool {
+    if case .activeTimed = state { return true }
+    return false
+}

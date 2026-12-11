@@ -34,6 +34,9 @@ struct TestMain {
         print("\n--- StayOn Specification & Acceptance Suite ---")
         StayOnTests.run(testRunner: runTest)
 
+        print("\n--- CRAP Coverage Suite ---")
+        CrapTests.run(testRunner: runTest)
+
         let totalElapsedMs = (CFAbsoluteTimeGetCurrent() - totalStart) * 1000.0
 
         print("\n--------------------------------------------------")

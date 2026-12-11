@@ -64,7 +64,7 @@ public enum StayOnTests {
         // MARK: - State Transitions Suite
         testRunner("State transition: Inactive -> Indefinite on left-click") {
             let assertion = MockSleepAssertionManager()
-            let model = StayOnModel(assertionManager: assertion)
+            let model = StayOnModel(assertionManager: assertion, preferences: MockPreferencesManager())
 
             try expect(model.state == .inactive)
             try expect(!assertion.isAssertionActive)
@@ -73,14 +73,36 @@ public enum StayOnTests {
 
             try expect(model.state == .activeIndefinite)
             try expect(model.state.isActive)
-            try expect(!model.state.isTimed)
+            try expect(model.state == .activeIndefinite)
             try expect(assertion.isAssertionActive)
             try expect(assertion.acquireCount == 1)
         }
 
+        testRunner("Left-click rotates Off -> On (logout allowed) -> On (no logout) -> Off") {
+            let assertion = MockSleepAssertionManager()
+            let prefs = MockPreferencesManager(preventLogout: true)
+            let model = StayOnModel(assertionManager: assertion, preferences: prefs)
+
+            for _ in 0..<2 {
+                model.toggleLeftClick()
+                try expect(model.state == .activeIndefinite)
+                try expect(prefs.preventLogout == false)
+                try expect(assertion.lastPreventLogout == false)
+
+                model.toggleLeftClick()
+                try expect(model.state == .activeIndefinite)
+                try expect(prefs.preventLogout == true)
+                try expect(assertion.lastPreventLogout == true)
+
+                model.toggleLeftClick()
+                try expect(model.state == .inactive)
+                try expect(!assertion.isAssertionActive)
+            }
+        }
+
         testRunner("State transition: Indefinite -> Inactive on left-click") {
             let assertion = MockSleepAssertionManager()
-            let model = StayOnModel(assertionManager: assertion)
+            let model = StayOnModel(assertionManager: assertion, preferences: MockPreferencesManager())
             model.activateIndefinitely()
 
             model.toggleLeftClick()
@@ -93,10 +115,10 @@ public enum StayOnTests {
         testRunner("State transition: Timed -> Inactive on left-click") {
             let assertion = MockSleepAssertionManager()
             let timer = MockTimerScheduler()
-            let model = StayOnModel(assertionManager: assertion, timerScheduler: timer)
+            let model = StayOnModel(assertionManager: assertion, preferences: MockPreferencesManager(), timerScheduler: timer)
 
             model.activateTimed(duration: .fifteenMinutes)
-            try expect(model.state.isActive && model.state.isTimed)
+            try expect(model.state.isActive && isTimed(model.state))
             try expect(timer.scheduledTimers.count == 1)
 
             model.toggleLeftClick()
@@ -115,7 +137,7 @@ public enum StayOnTests {
             model.activateTimed(duration: .thirtyMinutes, from: now)
 
             try expect(model.state.isActive)
-            try expect(model.state.isTimed)
+            try expect(isTimed(model.state))
             try expect(assertion.isAssertionActive)
             try expect(timer.scheduledTimers.count == 1)
             try expect(timer.scheduledTimers[0].interval == 1800)
@@ -136,7 +158,7 @@ public enum StayOnTests {
             try expect(assertion.acquireCount == 1)
 
             model.activateTimed(duration: .oneHour)
-            try expect(model.state.isTimed)
+            try expect(isTimed(model.state))
             // Exactly one active assertion held and reused
             try expect(assertion.isAssertionActive)
             try expect(assertion.acquireCount == 1)
