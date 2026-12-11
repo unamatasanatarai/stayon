@@ -17,9 +17,20 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     private var appearanceObservation: NSKeyValueObservation?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private let menuRefreshInterval: TimeInterval
+    private let terminate: @MainActor () -> Void
 
-    public init(model: StayOnModel = StayOnModel()) {
+    /// - Parameters:
+    ///   - menuRefreshInterval: how often the open menu refreshes its status line.
+    ///   - terminate: ends the app after Quit (tests pass a stand-in).
+    public init(
+        model: StayOnModel = StayOnModel(),
+        menuRefreshInterval: TimeInterval = 1.0,
+        terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
+    ) {
         self.model = model
+        self.menuRefreshInterval = menuRefreshInterval
+        self.terminate = terminate
         super.init()
 
         setupStatusItem()
@@ -163,13 +174,11 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func setupAppearanceAndSystemObservers() {
+        // Follows the system Light/Dark switch, as NSApp has no appearance of its own.
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { [weak self] in
                 self?.updateIcon()
             }
-        }
-        observe(DistributedNotificationCenter.default(), NSNotification.Name("AppleInterfaceThemeChangedNotification")) {
-            $0.updateIcon()
         }
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) {
             $0.handleSystemTimeChange()
@@ -201,8 +210,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     public func updateIcon() {
         guard let button = statusItem?.button else { return }
-        let appearance = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) ?? NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-        let isDark = (appearance == .darkAqua)
+        let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         button.image = StatusBarIcon.image(
             isActive: model.state.isActive,
             allowsLogout: !model.isPreventLogoutEnabled,
@@ -214,9 +222,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     public func updateMenuContent() {
         refreshStatusMenuItem()
-        startAtLoginMenuItem.state = model.isStartAtLoginEnabled ? .on : .off
-        activateOnLaunchMenuItem.state = model.isActivateOnLaunchEnabled ? .on : .off
-        preventLogoutMenuItem.state = model.isPreventLogoutEnabled ? .on : .off
+        startAtLoginMenuItem.state = .checked(model.isStartAtLoginEnabled)
+        activateOnLaunchMenuItem.state = .checked(model.isActivateOnLaunchEnabled)
+        preventLogoutMenuItem.state = .checked(model.isPreventLogoutEnabled)
     }
 
     public func refreshStatusMenuItem() {
@@ -237,8 +245,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     /// Right-click or control-click opens the menu; a plain left click rotates the state.
     public static func opensContextMenu(_ event: NSEvent?) -> Bool {
-        guard let event = event else { return false }
-        return event.type == .rightMouseUp || event.modifierFlags.contains(.control)
+        return event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
     }
 
     public func openContextMenu() {
@@ -261,15 +268,19 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func startMenuTimer() {
         stopMenuTimer()
-        menuUpdateTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        // .common includes the event-tracking mode the open menu runs in.
+        let timer = Timer(timeInterval: menuRefreshInterval, repeats: true) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 self?.refreshStatusMenuItem()
             }
         }
-        if let timer = menuUpdateTimer {
-            RunLoop.current.add(timer, forMode: .common)
-            RunLoop.current.add(timer, forMode: .eventTracking)
-        }
+        RunLoop.current.add(timer, forMode: .common)
+        menuUpdateTimer = timer
+    }
+
+    /// Whether the open menu is refreshing its status line.
+    public var isMenuTimerRunning: Bool {
+        return menuUpdateTimer != nil
     }
 
     private func stopMenuTimer() {
@@ -306,7 +317,12 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func quitAction(_ sender: NSMenuItem) {
         model.handleQuit()
         teardown()
-        NSApp.terminate(nil)
+        terminate()
     }
 }
 
+extension NSControl.StateValue {
+    static func checked(_ isOn: Bool) -> NSControl.StateValue {
+        return isOn ? .on : .off
+    }
+}

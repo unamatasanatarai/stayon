@@ -12,6 +12,8 @@ public final class UserDefaultsPreferencesManager: PreferencesManaging {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Logout is prevented until the user turns it off.
+        defaults.register(defaults: [preventLogoutKey: true])
     }
 
     public var activateOnLaunch: Bool {
@@ -25,9 +27,6 @@ public final class UserDefaultsPreferencesManager: PreferencesManaging {
 
     public var preventLogout: Bool {
         get {
-            if defaults.object(forKey: preventLogoutKey) == nil {
-                return true
-            }
             return defaults.bool(forKey: preventLogoutKey)
         }
         set {

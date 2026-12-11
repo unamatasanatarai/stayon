@@ -3,7 +3,12 @@ import Cocoa
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var statusBarController: StatusBarController?
-    public let model = StayOnModel()
+    public let model: StayOnModel
+
+    public init(model: StayOnModel = StayOnModel()) {
+        self.model = model
+        super.init()
+    }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)

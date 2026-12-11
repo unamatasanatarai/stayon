@@ -12,10 +12,15 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
     private var userActivityAssertionID: IOPMAssertionID = 0
     private var heartbeatTimer: DispatchSourceTimer?
     private let heartbeatQueue = DispatchQueue(label: "com.stayon.heartbeat", qos: .utility)
+    private let heartbeatInterval: TimeInterval
+    private var heartbeats = 0
     private var currentPreventLogout: Bool = false
     private let lock = NSLock()
 
-    public init() {}
+    /// - Parameter heartbeatInterval: how often user activity is declared while logout is prevented.
+    public init(heartbeatInterval: TimeInterval = 30.0) {
+        self.heartbeatInterval = heartbeatInterval
+    }
 
     deinit {
         releaseAssertion()
@@ -27,37 +32,32 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
         return activityToken != nil
     }
 
+    /// User activity declarations made so far, the first one included.
+    public var heartbeatCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return heartbeats
+    }
+
     public func acquireAssertion(preventLogout: Bool = true) {
         lock.lock()
-        if activityToken != nil {
-            if currentPreventLogout == preventLogout {
-                lock.unlock()
-                return
-            }
-            // Configuration changed while active - internal release before re-acquiring
-            internalReleaseAssertion()
-        }
-
+        defer { lock.unlock() }
+        guard activityToken == nil || currentPreventLogout != preventLogout else { return }
+        // Not active, or the configuration changed: start over with the new one.
+        internalReleaseAssertion()
         currentPreventLogout = preventLogout
-        let options: ProcessInfo.ActivityOptions = preventLogout
-            ? [.idleSystemSleepDisabled, .idleDisplaySleepDisabled]
-            : .idleSystemSleepDisabled
-
-        let reason = preventLogout
-            ? "StayOn preventing idle system and display sleep"
-            : "StayOn preventing idle system sleep"
-
         activityToken = ProcessInfo.processInfo.beginActivity(
-            options: options,
-            reason: reason
+            options: Self.activityOptions(preventLogout: preventLogout),
+            reason: "StayOn preventing idle sleep"
         )
-
         if preventLogout {
             internalStartHeartbeat()
-        } else {
-            internalStopHeartbeat()
         }
-        lock.unlock()
+    }
+
+    /// Preventing logout also keeps the display awake.
+    static func activityOptions(preventLogout: Bool) -> ProcessInfo.ActivityOptions {
+        return preventLogout ? [.idleSystemSleepDisabled, .idleDisplaySleepDisabled] : .idleSystemSleepDisabled
     }
 
     public func releaseAssertion() {
@@ -73,10 +73,8 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
             IOPMAssertionRelease(userActivityAssertionID)
             userActivityAssertionID = 0
         }
-        if let token = activityToken {
-            ProcessInfo.processInfo.endActivity(token)
-            activityToken = nil
-        }
+        activityToken.map(ProcessInfo.processInfo.endActivity)
+        activityToken = nil
     }
 
     // Must be called with lock held
@@ -85,7 +83,7 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
         internalDeclareUserActivity()
 
         let timer = DispatchSource.makeTimerSource(queue: heartbeatQueue)
-        timer.schedule(deadline: .now() + 30.0, repeating: 30.0)
+        timer.schedule(deadline: .now() + heartbeatInterval, repeating: heartbeatInterval)
         timer.setEventHandler { [weak self, weak timer] in
             self?.performHeartbeat(from: timer)
         }
@@ -109,6 +107,7 @@ public final class ProcessInfoSleepAssertionManager: SleepAssertionManaging {
 
     // Must be called with lock held
     private func internalDeclareUserActivity() {
+        heartbeats += 1
         _ = IOPMAssertionDeclareUserActivity(
             "StayOn User Active Heartbeat" as CFString,
             kIOPMUserActiveLocal,

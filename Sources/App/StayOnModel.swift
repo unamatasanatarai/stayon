@@ -17,9 +17,7 @@ public final class DispatchTimerScheduler: TimerScheduling {
     }
 
     public func cancel(_ token: AnyObject) {
-        if let item = token as? DispatchWorkItem {
-            item.cancel()
-        }
+        (token as? DispatchWorkItem)?.cancel()
     }
 }
 
@@ -131,14 +129,10 @@ public final class StayOnModel {
 
     public func setStartAtLogin(_ enabled: Bool) -> Bool {
         do {
-            if enabled {
-                try loginItemManager.register()
-            } else {
-                try loginItemManager.unregister()
-            }
+            try (enabled ? loginItemManager.register : loginItemManager.unregister)()
             return true
         } catch {
-            NSLog("Failed to set startAtLogin to %@: %@", enabled ? "true" : "false", error.localizedDescription)
+            NSLog("Failed to set startAtLogin to %@: %@", String(enabled), error.localizedDescription)
             return false
         }
     }

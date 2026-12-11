@@ -9,82 +9,82 @@ public protocol LoginItemManaging: AnyObject {
     func refreshRegistration()
 }
 
-public extension LoginItemManaging {
-    func refreshRegistration() {}
+/// The macOS 13+ login item service, behind a protocol so tests can stand in for it.
+public protocol LoginAppService {
+    var isEnabled: Bool { get }
+    var isRegistered: Bool { get }
+    var requiresApproval: Bool { get }
+    func register() throws
+    func unregister() throws
+    func openApprovalSettings()
+}
+
+@available(macOS 13.0, *)
+public struct MainAppLoginService: LoginAppService {
+    public init() {}
+    public var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+    public var isRegistered: Bool { SMAppService.mainApp.status != .notRegistered }
+    public var requiresApproval: Bool { SMAppService.mainApp.status == .requiresApproval }
+    public func register() throws { try SMAppService.mainApp.register() }
+    public func unregister() throws { try SMAppService.mainApp.unregister() }
+    public func openApprovalSettings() { SMAppService.openSystemSettingsLoginItems() }
 }
 
 public final class SMAppServiceLoginItemManager: LoginItemManaging {
     private let fileManager: FileManager
     private let launchAgentURL: URL
-    private let usesAppService: Bool
+    private let appService: LoginAppService?
 
     /// - Parameters:
     ///   - launchAgentsDirectory: where the macOS 12 LaunchAgent lives (tests pass a temporary folder).
-    ///   - usesAppService: register through SMAppService (macOS 13+) instead of a LaunchAgent.
+    ///   - appService: the macOS 13+ login item service; nil on macOS 12, which uses a LaunchAgent instead.
     public init(
         fileManager: FileManager = .default,
         launchAgentsDirectory: URL? = nil,
-        usesAppService: Bool = SMAppServiceLoginItemManager.isAppServiceAvailable
+        appService: LoginAppService? = SMAppServiceLoginItemManager.systemAppService()
     ) {
         self.fileManager = fileManager
         let directory = launchAgentsDirectory
             ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
         self.launchAgentURL = directory.appendingPathComponent("\(AppConfig.bundleIdentifier).plist")
-        self.usesAppService = usesAppService
+        self.appService = appService
     }
 
-    public static var isAppServiceAvailable: Bool {
-        if #available(macOS 13.0, *) { return true }
-        return false
+    public static func systemAppService() -> LoginAppService? {
+        guard #available(macOS 13.0, *) else { return nil }
+        return MainAppLoginService()
     }
 
     public var isRegisteredAtLogin: Bool {
         // A LaunchAgent left over from running on macOS 12 still launches the app.
-        return hasLaunchAgent || isAppServiceEnabled
+        return hasLaunchAgent || appService?.isEnabled == true
     }
 
     public func register() throws {
-        guard usesAppService, #available(macOS 13.0, *) else { return try writeLaunchAgent() }
-        try registerAppService()
+        guard let appService = appService else { return try writeLaunchAgent() }
+        try appService.register()
+        try removeLaunchAgent()
+        // Registration is pending until the user allows it; send them there
+        // rather than leaving the toggle silently unchecked.
+        if appService.requiresApproval {
+            appService.openApprovalSettings()
+        }
     }
 
     public func unregister() throws {
-        if usesAppService, #available(macOS 13.0, *) {
-            try unregisterAppService()
+        if appService?.isRegistered == true {
+            try appService?.unregister()
         }
         try removeLaunchAgent()
     }
 
     public func refreshRegistration() {
-        guard !usesAppService, hasLaunchAgent else { return }
+        guard appService == nil, hasLaunchAgent else { return }
         do {
             try writeLaunchAgent()
         } catch {
             NSLog("Failed to refresh login LaunchAgent: %@", error.localizedDescription)
         }
-    }
-
-    // MARK: - macOS 13+
-
-    private var isAppServiceEnabled: Bool {
-        guard usesAppService, #available(macOS 13.0, *) else { return false }
-        return SMAppService.mainApp.status == .enabled
-    }
-
-    @available(macOS 13.0, *)
-    private func registerAppService() throws {
-        try SMAppService.mainApp.register()
-        try removeLaunchAgent()
-        // Registration is pending until the user allows it; send them there
-        // rather than leaving the toggle silently unchecked.
-        guard SMAppService.mainApp.status == .requiresApproval else { return }
-        SMAppService.openSystemSettingsLoginItems()
-    }
-
-    @available(macOS 13.0, *)
-    private func unregisterAppService() throws {
-        guard SMAppService.mainApp.status != .notRegistered else { return }
-        try SMAppService.mainApp.unregister()
     }
 
     // MARK: - macOS 12 fallback

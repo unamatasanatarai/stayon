@@ -159,7 +159,7 @@ The suite covers:
 
 ### CRAP score
 
-`make crap` scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`, with coverage from `llvm-cov` and complexity counted from the Swift source. A function passes at a score of 6 or less. The run fails when a function over the threshold is new or scores worse than in `tools/crap/baseline.json`; `build/crap/report.html` shows the full report. Every function currently passes.
+`make crap` scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`, with coverage from `llvm-cov` and complexity counted from the Swift source. A function passes at a score of 4 or less (`THRESHOLD` in `tools/crap/crap.py`). The run fails when a function over the threshold is new or scores worse than in `tools/crap/baseline.json`; `build/crap/report.html` shows the full report. Every function currently passes.
 
 ---
 

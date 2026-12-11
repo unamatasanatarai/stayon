@@ -6,12 +6,7 @@ public enum SleepState: Equatable {
     case activeTimed(deadline: Date)
 
     public var isActive: Bool {
-        switch self {
-        case .inactive:
-            return false
-        case .activeIndefinite, .activeTimed:
-            return true
-        }
+        return self != .inactive
     }
 
     public func statusText(at date: Date = Date()) -> String {
