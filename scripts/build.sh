@@ -22,7 +22,7 @@ fi
 IFS= read -r sdk_path <"$sdk_file"
 rm -f "$sdk_file"
 
-# BUILD_NUMBER is read-only here; release.sh increments and commits it.
+# BUILD_NUMBER is read-only here; the BUILD_CMD in .release.sh increments and commits it.
 build_number="${BUILD_NUMBER}"
 if [[ ! "$build_number" =~ ^[0-9]+$ ]]; then
     printf '%s\n' "Error: BUILD_NUMBER must be a positive integer, got '${build_number}'" >&2
@@ -65,6 +65,8 @@ for arch in arm64 x86_64; do
     slices+=("${arch_dir}/${app_name}-${arch}")
 done
 lipo -create "${slices[@]}" -output "${macos_dir}/${app_name}"
+lipo "${macos_dir}/${app_name}" -verify_arch arm64 x86_64
+lipo -info "${macos_dir}/${app_name}"
 rm -rf "$arch_dir"
 
 printf '%s\n' "Generating ${app_name} Info.plist..."

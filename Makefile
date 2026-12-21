@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build run kill test coverage crap crap-baseline dmg release revoke clean
+.PHONY: help build run kill test coverage crap crap-baseline dmg revoke clean
 
 APP_NAME  ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$APP_NAME"')
 BUNDLE_ID ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$BUNDLE_ID"')
@@ -47,18 +47,6 @@ crap-baseline:
 ## dmg: Build styled DMG distribution package
 dmg:
 	@./scripts/build_dmg.sh
-
-# Capture positional arguments for release targets (e.g. make release 1.1.0)
-ifeq ($(firstword $(MAKECMDGOALS)),release)
-  RELEASE_TARGET_VERSION := $(word 2,$(MAKECMDGOALS))
-  ifneq ($(RELEASE_TARGET_VERSION),)
-    $(eval $(RELEASE_TARGET_VERSION):;@:)
-  endif
-endif
-
-## release: Release version (make release <version>), build DMG, tag & publish
-release:
-	@./scripts/release.sh $(if $(VERSION),$(VERSION),$(RELEASE_TARGET_VERSION))
 
 ## revoke: Reset permissions and clear macOS caches
 revoke:
