@@ -133,8 +133,6 @@ StayOn includes a zero-dependency build system using standard macOS developer to
 | `make run` | Terminate running instances, rebuild bundle, and launch `StayOn.app` |
 | `make test` | Compile and execute the native Swift unit test suite |
 | `make coverage` | Run the tests with code coverage (report in `build/coverage/`) |
-| `make crap` | CRAP risk scores; fails on functions over the threshold that are new or worse than the baseline |
-| `make crap-baseline` | Accept the current CRAP scores as the new baseline (`tools/crap/baseline.*`) |
 | `make dmg` | Create styled, distribution-ready disk image (`build/StayOn-<version>.dmg`) |
 | `make kill` | Terminate all running `StayOn` processes cleanly |
 | `make revoke` | Reset permissions and flush macOS LaunchServices and QuickLook caches |
@@ -159,7 +157,7 @@ The suite covers:
 
 ### CRAP score
 
-`make crap` scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`, with coverage from `llvm-cov` and complexity counted from the Swift source. A function passes at a score of 4 or less (`THRESHOLD` in `tools/crap/crap.py`). The run fails when a function over the threshold is new or scores worse than in `tools/crap/baseline.json`; `build/crap/report.html` shows the full report. Every function currently passes.
+`crap check --recompute` re-runs the tests with coverage and scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`. A function fails above 8 (`threshold` in `.crap.toml`), and the check fails when a failing function is new or scores worse than in `.crap/baseline.json`, or when a test fails. `crap baseline` accepts the current scores. Reports go to `.crap/report.html`. Without `--recompute`, `crap check` reuses the last `.crap/coverage.json`.
 
 ---
 

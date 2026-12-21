@@ -75,7 +75,7 @@ credentials/
 *~
 *.bak
 
-# Test results and coverage (make coverage / make crap write to build/)
+# Test results and coverage (make coverage writes to build/; crap writes to .crap/)
 coverage/
 *.profdata
 *.profraw
