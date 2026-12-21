@@ -157,7 +157,7 @@ The suite covers:
 
 ### CRAP score
 
-`crap check --recompute` re-runs the tests with coverage and scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`. A function fails above 8 (`threshold` in `.crap.toml`), and the check fails when a failing function is new or scores worse than in `.crap/baseline.json`, or when a test fails. `crap baseline` accepts the current scores. Reports go to `.crap/report.html`. Without `--recompute`, `crap check` reuses the last `.crap/coverage.json`.
+`crap check` re-runs the tests with coverage (when a `.swift` file changed since the last run, or always with `--recompute`) and scores every function with CRAP (Change Risk Anti-Patterns): `complexity² × (1 − coverage)³ + complexity`. A function fails above 8 (`threshold` in `.crap.toml`), and the check fails when a failing function is new or scores worse than in `.crap/baseline.json`, or when a test fails. `crap baseline` accepts the current scores. Reports go to `.crap/report.html`.
 
 ---
 
